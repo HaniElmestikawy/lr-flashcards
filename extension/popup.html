@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LR Flashcards</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="brand">
+        <span class="dot"></span>
+        <span>LR Flashcards</span>
+      </div>
+      <span id="status-pill" class="pill pill-muted">Checking...</span>
+    </header>
+
+    <nav class="tabs">
+      <button type="button" class="tab active" data-tab="cards">Cards</button>
+      <button type="button" class="tab" data-tab="settings">Settings</button>
+    </nav>
+
+    <main>
+      <section id="tab-cards" class="panel active">
+        <div class="toolbar">
+          <button type="button" id="sync-btn" class="btn btn-primary" hidden>Sync queue (0)</button>
+          <button type="button" id="export-btn" class="btn btn-ghost">Export .tsv</button>
+          <button type="button" id="open-app-btn" class="btn btn-ghost" hidden>Open Web App</button>
+        </div>
+
+        <div id="recent-list" class="list"></div>
+        <p id="empty-state" class="empty" hidden>
+          No cards saved yet. Right-click any German word on Language Reactor (or click <strong>+ Flashcard</strong> in the tooltip).
+        </p>
+      </section>
+
+      <section id="tab-settings" class="panel">
+        <form id="settings-form" class="form">
+          <div class="field">
+            <label for="supabase-url">Supabase Project URL</label>
+            <input id="supabase-url" type="url" placeholder="https://xyzcompany.supabase.co" required />
+          </div>
+          <div class="field">
+            <label for="supabase-key">Supabase Anon Key</label>
+            <input id="supabase-key" type="text" placeholder="eyJhbGciOi..." required />
+          </div>
+          <div class="row">
+            <div class="field">
+              <label for="default-deck">Default Deck</label>
+              <input id="default-deck" type="text" placeholder="German" value="German" />
+            </div>
+            <div class="field">
+              <label for="webapp-url">Web App URL (optional)</label>
+              <input id="webapp-url" type="url" placeholder="https://..." />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-ghost full">Save settings</button>
+        </form>
+
+        <hr class="divider" />
+
+        <div id="auth-signed-out">
+          <form id="signin-form" class="form">
+            <div class="field">
+              <label for="auth-email">Email</label>
+              <input id="auth-email" type="email" placeholder="you@example.com" required />
+            </div>
+            <div class="field">
+              <label for="auth-password">Password</label>
+              <input id="auth-password" type="password" placeholder="••••••••" required />
+            </div>
+            <button type="submit" class="btn btn-primary full">Sign in to Cloud</button>
+          </form>
+        </div>
+
+        <div id="auth-signed-in" hidden class="signed-in-box">
+          <div>
+            <div class="label-sm">Signed in as</div>
+            <div id="user-email" class="email-text"></div>
+          </div>
+          <button type="button" id="signout-btn" class="btn btn-danger">Sign out</button>
+        </div>
+
+        <p id="settings-msg" class="msg" hidden></p>
+      </section>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

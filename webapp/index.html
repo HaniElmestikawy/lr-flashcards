@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#4f46e5" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>LR Flashcards</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- MAIN APP (accessible immediately without login for viewing & practicing) -->
+    <div id="app-shell" class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="dot"></span>
+          <span>LR Flashcards</span>
+        </div>
+        <div class="topbar-actions">
+          <select id="deck-filter" class="select-sm" aria-label="Filter by deck">
+            <option value="">All decks</option>
+          </select>
+          <button type="button" id="refresh-btn" class="icon-btn" title="Refresh cards" aria-label="Refresh">↻</button>
+        </div>
+      </header>
+
+      <main class="main">
+        <!-- STUDY TAB -->
+        <section id="view-study" class="view active">
+          <div class="study-stats">
+            <span id="stat-due" class="stat-pill">0 due</span>
+            <span id="stat-total" class="stat-pill muted-pill">0 total</span>
+            <span id="stat-mode" class="stat-pill muted-pill" hidden>Read-only</span>
+            <div class="mode-toggle" role="group" aria-label="Study direction">
+              <button type="button" class="mode-btn active" data-mode="de-en">DE → EN</button>
+              <button type="button" class="mode-btn" data-mode="en-de">EN → DE</button>
+            </div>
+          </div>
+
+          <div id="study-empty" class="empty-card" hidden>
+            <div class="empty-emoji">🎉</div>
+            <h2>All caught up!</h2>
+            <p class="muted" id="study-empty-msg">No cards are due right now.</p>
+            <div class="empty-actions">
+              <button type="button" id="practice-all-btn" class="btn btn-ghost">Practice anyway</button>
+              <button type="button" id="goto-add-btn" class="btn btn-primary">+ Add card</button>
+            </div>
+          </div>
+
+          <div id="flashcard-area" class="flashcard-area" hidden>
+            <div id="flashcard" class="flashcard" role="button" tabindex="0" aria-label="Flip flashcard">
+              <div class="flashcard-inner">
+                <div class="flashcard-face flashcard-front">
+                  <div class="card-meta-row">
+                    <span id="fc-deck" class="chip">German</span>
+                    <span id="fc-pos" class="chip chip-soft" hidden></span>
+                  </div>
+                  <div class="fc-center">
+                    <div id="fc-lemma" class="fc-word"></div>
+                    <div id="fc-surface" class="fc-surface" hidden></div>
+                    <div id="fc-de" class="fc-sentence"></div>
+                  </div>
+                  <div class="fc-hint">Tap card to reveal answer</div>
+                </div>
+
+                <div class="flashcard-face flashcard-back">
+                  <div class="card-meta-row">
+                    <span id="fc-back-word" class="chip"></span>
+                  </div>
+                  <div class="fc-center">
+                    <div id="fc-translation" class="fc-translation"></div>
+                    <div id="fc-en" class="fc-en"></div>
+                    <div id="fc-notes" class="fc-notes" hidden></div>
+                  </div>
+                  <div class="fc-hint">Rate how well you remembered it</div>
+                </div>
+              </div>
+            </div>
+
+            <div id="rate-bar" class="rate-bar" hidden>
+              <button type="button" class="rate-btn rate-again" data-grade="1">
+                <span>Again</span>
+                <small id="int-1">&lt;10m</small>
+              </button>
+              <button type="button" class="rate-btn rate-hard" data-grade="2">
+                <span>Hard</span>
+                <small id="int-2">1d</small>
+              </button>
+              <button type="button" class="rate-btn rate-good" data-grade="3">
+                <span>Good</span>
+                <small id="int-3">1d</small>
+              </button>
+              <button type="button" class="rate-btn rate-easy" data-grade="4">
+                <span>Easy</span>
+                <small id="int-4">4d</small>
+              </button>
+            </div>
+            <button type="button" id="show-answer-btn" class="btn btn-primary full show-btn">Show answer</button>
+          </div>
+        </section>
+
+        <!-- CARDS TAB -->
+        <section id="view-cards" class="view">
+          <div class="cards-toolbar">
+            <input id="search-input" type="search" class="search-input" placeholder="Search word, translation, sentence..." />
+            <button type="button" id="add-card-btn" class="btn btn-primary">+ Add</button>
+          </div>
+          <div class="cards-subbar">
+            <span id="cards-count" class="muted-sm">0 cards</span>
+            <button type="button" id="export-tsv-btn" class="btn btn-ghost btn-sm">Export Anki .tsv</button>
+          </div>
+          <div id="cards-list" class="cards-list"></div>
+        </section>
+
+        <!-- STATS TAB -->
+        <section id="view-stats" class="view">
+          <div class="stats-header">
+            <h2 class="stats-title">Your Activity</h2>
+          </div>
+
+          <div id="stats-activity-locked" class="stats-panel" style="text-align:center; padding:22px 16px;" hidden>
+            <div style="font-size:26px; margin-bottom:6px;">🔒</div>
+            <p class="muted" style="margin-bottom:12px;">Sign in to view your private daily &amp; weekly review stats.</p>
+            <button type="button" id="stats-login-btn" class="btn btn-primary btn-sm">Sign in</button>
+          </div>
+
+          <div id="stats-activity-content">
+            <div class="stats-grid-3">
+              <div class="kpi-card">
+                <div id="kpi-rev-today" class="kpi-val">0</div>
+                <div class="kpi-label">Reviewed today</div>
+              </div>
+              <div class="kpi-card">
+                <div id="kpi-rev-week" class="kpi-val">0</div>
+                <div class="kpi-label">Last 7 days</div>
+              </div>
+              <div class="kpi-card">
+                <div id="kpi-streak" class="kpi-val">0d</div>
+                <div class="kpi-label">Streak</div>
+              </div>
+            </div>
+
+            <div class="stats-panel">
+              <div class="stats-panel-title">Reviews · Last 7 days</div>
+              <div id="chart-reviews-7d" class="bar-chart"></div>
+              <p id="reviews-note" class="muted-sm" hidden></p>
+            </div>
+          </div>
+
+          <h2 class="stats-title" style="margin-top:18px;">Deck Overview</h2>
+          <div class="stats-grid-4">
+            <div class="kpi-card kpi-compact">
+              <div id="kpi-total" class="kpi-val">0</div>
+              <div class="kpi-label">Total</div>
+            </div>
+            <div class="kpi-card kpi-compact">
+              <div id="kpi-due" class="kpi-val accent-text">0</div>
+              <div class="kpi-label">Due</div>
+            </div>
+            <div class="kpi-card kpi-compact">
+              <div id="kpi-learning" class="kpi-val warn-text">0</div>
+              <div class="kpi-label">Learning</div>
+            </div>
+            <div class="kpi-card kpi-compact">
+              <div id="kpi-mastered" class="kpi-val good-text">0</div>
+              <div class="kpi-label">Mastered</div>
+            </div>
+          </div>
+
+          <div class="stats-panel">
+            <div class="stats-panel-title">Mastery split</div>
+            <div class="mastery-bar">
+              <div id="mb-new" class="mb-seg mb-new" style="width:0%"></div>
+              <div id="mb-learning" class="mb-seg mb-learning" style="width:0%"></div>
+              <div id="mb-mastered" class="mb-seg mb-mastered" style="width:0%"></div>
+            </div>
+            <div class="mastery-legend">
+              <span><i class="leg-dot mb-new"></i>New <strong id="leg-new">0</strong></span>
+              <span><i class="leg-dot mb-learning"></i>Learning <strong id="leg-learning">0</strong></span>
+              <span><i class="leg-dot mb-mastered"></i>Mastered <strong id="leg-mastered">0</strong></span>
+            </div>
+          </div>
+
+          <div class="stats-panel">
+            <div class="stats-panel-title">Words added · Last 7 days</div>
+            <div id="chart-added-7d" class="bar-chart"></div>
+          </div>
+
+          <div class="stats-panel">
+            <div class="stats-panel-title">By part of speech</div>
+            <div id="stats-pos-list" class="hbar-list"></div>
+          </div>
+
+          <div class="stats-panel" id="stats-deck-panel" hidden>
+            <div class="stats-panel-title">By deck</div>
+            <div id="stats-deck-list" class="hbar-list"></div>
+          </div>
+
+          <div class="stats-panel" id="stats-hard-panel" hidden>
+            <div class="stats-panel-title">Hardest words</div>
+            <div id="stats-hard-list" class="hard-list"></div>
+          </div>
+        </section>
+
+        <!-- SETTINGS TAB -->
+        <section id="view-settings" class="view">
+          <div class="settings-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title" id="settings-auth-title">Read-only mode</div>
+                <div id="settings-email" class="muted-sm">Sign in to edit, add, delete, and sync review progress.</div>
+              </div>
+              <button type="button" id="open-login-btn" class="btn btn-primary btn-sm">Sign in</button>
+              <button type="button" id="signout-btn" class="btn btn-danger btn-sm" hidden>Sign out</button>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Cloud endpoint</div>
+                <div id="settings-url" class="muted-sm truncate"></div>
+              </div>
+              <button type="button" id="sync-now-btn" class="btn btn-ghost btn-sm">Refresh</button>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Appearance</div>
+                <div class="muted-sm">Switch between dark and light theme</div>
+              </div>
+              <button type="button" id="theme-toggle-btn" class="btn btn-ghost btn-sm">Toggle</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <nav class="bottom-nav">
+        <button type="button" class="nav-btn active" data-view="study">
+          <span class="nav-icon">🧠</span>
+          <span>Study</span>
+          <span id="nav-due-badge" class="nav-badge" hidden>0</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="cards">
+          <span class="nav-icon">📚</span>
+          <span>Cards</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="stats">
+          <span class="nav-icon">📊</span>
+          <span>Stats</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="settings">
+          <span class="nav-icon">⚙️</span>
+          <span>Settings</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- SIGN IN MODAL (only needed to edit/add/delete or save SM-2 progress) -->
+    <div id="auth-modal" class="modal-backdrop" hidden>
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h3>Sign in to edit &amp; sync</h3>
+          <button type="button" id="auth-modal-close" class="icon-btn" aria-label="Close">&times;</button>
+        </div>
+        <p class="muted">Viewing and practicing cards works without signing in. Sign in only when you want to add, edit, delete, or save spaced-repetition progress.</p>
+        <form id="auth-form" class="form">
+          <div class="field">
+            <label for="cfg-email">Username or Email</label>
+            <input id="cfg-email" type="text" autocomplete="username" placeholder="hani or assunta" required />
+          </div>
+          <div class="field">
+            <label for="cfg-password">Password</label>
+            <input id="cfg-password" type="password" placeholder="••••••••" required />
+          </div>
+          <button type="submit" id="login-btn" class="btn btn-primary full">Sign in</button>
+          <p id="auth-error" class="error-text" hidden></p>
+        </form>
+      </div>
+    </div>
+
+    <!-- EDIT / ADD CARD MODAL -->
+    <div id="card-modal" class="modal-backdrop" hidden>
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h3 id="modal-title">Edit card</h3>
+          <button type="button" id="modal-close" class="icon-btn" aria-label="Close">&times;</button>
+        </div>
+        <form id="card-form" class="form">
+          <input type="hidden" id="edit-id" />
+          <div class="grid-2">
+            <div class="field">
+              <label for="edit-word">Word</label>
+              <input id="edit-word" type="text" required />
+            </div>
+            <div class="field">
+              <label for="edit-lemma">Lemma / Article</label>
+              <input id="edit-lemma" type="text" placeholder="das Ziel" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="edit-translation">Translation</label>
+              <input id="edit-translation" type="text" required />
+            </div>
+            <div class="field">
+              <label for="edit-pos">Part of speech</label>
+              <input id="edit-pos" type="text" placeholder="noun, verb..." />
+            </div>
+          </div>
+          <div class="field">
+            <label for="edit-de">German sentence</label>
+            <textarea id="edit-de" rows="2"></textarea>
+          </div>
+          <div class="field">
+            <label for="edit-en">English sentence</label>
+            <textarea id="edit-en" rows="2"></textarea>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="edit-deck">Deck</label>
+              <input id="edit-deck" type="text" value="German" />
+            </div>
+            <div class="field">
+              <label for="edit-notes">Notes</label>
+              <input id="edit-notes" type="text" />
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="delete-card-btn" class="btn btn-danger" hidden>Delete</button>
+            <div style="flex:1;"></div>
+            <button type="button" id="cancel-card-btn" class="btn btn-ghost">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+    <script src="app.js"></script>
+  </body>
+</html>

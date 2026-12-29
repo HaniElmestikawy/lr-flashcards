@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "LR Flashcards (Cloud)",
+  "version": "1.0.0",
+  "description": "Save German words, translations, and example sentences from Language Reactor directly to your cloud flashcards.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://www.languagereactor.com/*",
+    "https://*.supabase.co/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "LR Flashcards",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.languagereactor.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
