@@ -36,9 +36,15 @@
             <span id="stat-due" class="stat-pill">0 due</span>
             <span id="stat-total" class="stat-pill muted-pill">0 total</span>
             <span id="stat-mode" class="stat-pill muted-pill" hidden>Read-only</span>
-            <div class="mode-toggle" role="group" aria-label="Study direction">
-              <button type="button" class="mode-btn active" data-mode="de-en">DE → EN</button>
-              <button type="button" class="mode-btn" data-mode="en-de">EN → DE</button>
+            <div class="study-toggles">
+              <div class="mode-toggle" role="group" aria-label="Practice format">
+                <button type="button" class="fmt-btn active" data-format="flip">Flip</button>
+                <button type="button" class="fmt-btn" data-format="quiz">Quiz</button>
+              </div>
+              <div class="mode-toggle" role="group" aria-label="Study direction">
+                <button type="button" class="mode-btn active" data-mode="de-en">DE → EN</button>
+                <button type="button" class="mode-btn" data-mode="en-de">EN → DE</button>
+              </div>
             </div>
           </div>
 
@@ -101,6 +107,52 @@
               </button>
             </div>
             <button type="button" id="show-answer-btn" class="btn btn-primary full show-btn">Show answer</button>
+          </div>
+
+          <!-- QUIZ MODE -->
+          <div id="quiz-area" class="quiz-area" hidden>
+            <div id="quiz-too-few" class="empty-card" hidden>
+              <div class="empty-emoji">📝</div>
+              <h2>Need at least 4 cards</h2>
+              <p class="muted">Save a few more words to unlock multiple-choice quizzes.</p>
+            </div>
+
+            <div id="quiz-summary" class="empty-card" hidden>
+              <div class="empty-emoji">🏆</div>
+              <h2 id="quiz-summary-title">Round complete!</h2>
+              <p class="muted" id="quiz-summary-score"></p>
+              <div class="empty-actions">
+                <button type="button" id="quiz-restart-btn" class="btn btn-primary">Play again</button>
+              </div>
+            </div>
+
+            <div id="quiz-card-wrap" hidden>
+              <div class="quiz-progress-row">
+                <span id="quiz-progress-text" class="muted-sm">1 / 10</span>
+                <span id="quiz-score-text" class="muted-sm">0 correct</span>
+              </div>
+              <div class="quiz-progress-bar">
+                <div id="quiz-progress-fill" class="quiz-progress-fill" style="width:0%"></div>
+              </div>
+
+              <div class="quiz-card">
+                <div class="card-meta-row">
+                  <span id="qz-deck" class="chip">German</span>
+                  <span id="qz-pos" class="chip chip-soft" hidden></span>
+                </div>
+                <div id="qz-prompt" class="quiz-prompt"></div>
+                <div id="qz-sub" class="quiz-sub" hidden></div>
+              </div>
+
+              <div id="quiz-options" class="quiz-options"></div>
+
+              <div id="quiz-feedback" class="quiz-feedback" hidden>
+                <div id="quiz-fb-sentence" class="quiz-fb-sentence"></div>
+                <div id="quiz-fb-en" class="quiz-fb-en"></div>
+                <div id="quiz-fb-notes" class="fc-notes" hidden></div>
+                <button type="button" id="quiz-next-btn" class="btn btn-primary full" style="margin-top:10px;">Next →</button>
+              </div>
+            </div>
           </div>
         </section>
 

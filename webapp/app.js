@@ -18,6 +18,7 @@ function resolveLoginEmail(raw) {
 const STORAGE_KEY = 'lrf_session_v1';
 const THEME_KEY = 'lrf_theme_v1';
 const MODE_KEY = 'lrf_study_mode_v1';
+const FORMAT_KEY = 'lrf_study_format_v1';
 
 let session = loadSession();
 let allCards = [];
@@ -28,6 +29,11 @@ let currentCard = null;
 let isFlipped = false;
 let practiceAllMode = false;
 let studyMode = localStorage.getItem(MODE_KEY) === 'en-de' ? 'en-de' : 'de-en';
+let studyFormat = localStorage.getItem(FORMAT_KEY) === 'quiz' ? 'quiz' : 'flip';
+let quizDeck = [];
+let quizIndex = 0;
+let quizCorrect = 0;
+let quizAnswered = false;
 
 const el = (id) => document.getElementById(id);
 
@@ -318,6 +324,17 @@ function renderStudy() {
   badge.textContent = dueCount > 99 ? '99+' : String(dueCount);
   badge.hidden = dueCount === 0;
 
+  if (studyFormat === 'quiz') {
+    el('flashcard-area').hidden = true;
+    el('study-empty').hidden = true;
+    el('quiz-area').hidden = false;
+    if (quizDeck.length === 0) startQuizRound();
+    else renderQuizQuestion();
+    return;
+  }
+
+  el('quiz-area').hidden = true;
+
   if (!currentCard) {
     el('flashcard-area').hidden = true;
     el('study-empty').hidden = false;
@@ -468,6 +485,149 @@ function renderCardsList() {
       if (card) openCardModal(card);
     });
   });
+}
+
+// ---------- Quiz mode ----------
+function shuffle(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function getCardAnswerText(card) {
+  return studyMode === 'en-de'
+    ? (card.lemma || card.word || '').trim()
+    : (card.translation || '').trim();
+}
+
+function startQuizRound() {
+  const pool = getFilteredCards().filter((c) => (c.lemma || c.word) && c.translation);
+  quizIndex = 0;
+  quizCorrect = 0;
+  quizAnswered = false;
+
+  if (pool.length < 4) {
+    quizDeck = [];
+    el('quiz-too-few').hidden = false;
+    el('quiz-summary').hidden = true;
+    el('quiz-card-wrap').hidden = true;
+    return;
+  }
+
+  const roundSize = Math.min(10, pool.length);
+  quizDeck = shuffle(pool).slice(0, roundSize);
+  el('quiz-too-few').hidden = true;
+  el('quiz-summary').hidden = true;
+  el('quiz-card-wrap').hidden = false;
+  renderQuizQuestion();
+}
+
+function renderQuizQuestion() {
+  const pool = getFilteredCards().filter((c) => (c.lemma || c.word) && c.translation);
+  if (pool.length < 4) {
+    el('quiz-too-few').hidden = false;
+    el('quiz-summary').hidden = true;
+    el('quiz-card-wrap').hidden = true;
+    return;
+  }
+
+  if (quizIndex >= quizDeck.length) {
+    el('quiz-too-few').hidden = true;
+    el('quiz-card-wrap').hidden = true;
+    el('quiz-summary').hidden = false;
+    const pct = Math.round((quizCorrect / Math.max(1, quizDeck.length)) * 100);
+    el('quiz-summary-title').textContent = pct >= 80 ? 'Great job!' : pct >= 50 ? 'Nice practice!' : 'Keep going!';
+    el('quiz-summary-score').textContent = `You scored ${quizCorrect} / ${quizDeck.length} (${pct}%)`;
+    return;
+  }
+
+  const card = quizDeck[quizIndex];
+  quizAnswered = false;
+
+  el('quiz-too-few').hidden = true;
+  el('quiz-summary').hidden = true;
+  el('quiz-card-wrap').hidden = false;
+
+  el('quiz-progress-text').textContent = `${quizIndex + 1} / ${quizDeck.length}`;
+  el('quiz-score-text').textContent = `${quizCorrect} correct`;
+  el('quiz-progress-fill').style.width = `${(quizIndex / quizDeck.length) * 100}%`;
+
+  const displayWord = card.lemma || card.word;
+  const showSurface = card.lemma && card.word && card.lemma.toLowerCase() !== card.word.toLowerCase();
+
+  el('qz-deck').textContent = card.deck || 'German';
+  el('qz-pos').textContent = card.pos || '';
+  el('qz-pos').hidden = !card.pos;
+
+  if (studyMode === 'en-de') {
+    el('qz-prompt').textContent = card.translation || '';
+    el('qz-sub').textContent = 'Pick the matching German word';
+    el('qz-sub').hidden = false;
+  } else {
+    el('qz-prompt').textContent = displayWord;
+    el('qz-sub').textContent = showSurface ? `in sentence: "${card.word}"` : 'Pick the matching English meaning';
+    el('qz-sub').hidden = false;
+  }
+
+  // Pick 3 unique distractors, preferring same part of speech when possible
+  const correctText = getCardAnswerText(card);
+  const samePos = pool.filter(
+    (c) => c.id !== card.id && card.pos && (c.pos || '').toLowerCase() === card.pos.toLowerCase()
+  );
+  const others = pool.filter((c) => c.id !== card.id && !samePos.includes(c));
+  const candidatePool = [...shuffle(samePos), ...shuffle(others)];
+
+  const used = new Set([correctText.toLowerCase()]);
+  const distractors = [];
+  for (const cand of candidatePool) {
+    const txt = getCardAnswerText(cand);
+    if (!txt || used.has(txt.toLowerCase())) continue;
+    used.add(txt.toLowerCase());
+    distractors.push(txt);
+    if (distractors.length === 3) break;
+  }
+
+  const options = shuffle([correctText, ...distractors]);
+  const optBox = el('quiz-options');
+  optBox.innerHTML = '';
+  el('quiz-feedback').hidden = true;
+
+  options.forEach((optText) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quiz-opt';
+    btn.textContent = optText;
+    btn.addEventListener('click', () => handleQuizAnswer(btn, optText, correctText, card));
+    optBox.appendChild(btn);
+  });
+}
+
+function handleQuizAnswer(clickedBtn, picked, correct, card) {
+  if (quizAnswered) return;
+  quizAnswered = true;
+  const isRight = picked.toLowerCase() === correct.toLowerCase();
+  if (isRight) quizCorrect += 1;
+
+  el('quiz-options').querySelectorAll('.quiz-opt').forEach((btn) => {
+    btn.disabled = true;
+    const isCorrectBtn = btn.textContent.toLowerCase() === correct.toLowerCase();
+    if (isCorrectBtn) btn.classList.add('correct');
+    else if (btn === clickedBtn && !isRight) btn.classList.add('wrong');
+    else btn.classList.add('dim');
+  });
+
+  el('quiz-score-text').textContent = `${quizCorrect} correct`;
+  el('quiz-progress-fill').style.width = `${((quizIndex + 1) / quizDeck.length) * 100}%`;
+
+  el('quiz-fb-sentence').innerHTML = highlightWord(card.de_sentence, card.word);
+  el('quiz-fb-en').textContent = card.en_sentence || '';
+  el('quiz-fb-notes').textContent = card.notes || '';
+  el('quiz-fb-notes').hidden = !card.notes;
+  el('quiz-next-btn').textContent = quizIndex + 1 >= quizDeck.length ? 'See score →' : 'Next →';
+  el('quiz-feedback').hidden = false;
 }
 
 // ---------- Stats rendering ----------
@@ -696,7 +856,23 @@ function renderModeToggle() {
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.mode === studyMode);
   });
+  document.querySelectorAll('.fmt-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.format === studyFormat);
+  });
 }
+
+document.querySelectorAll('.fmt-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const nextFmt = btn.dataset.format === 'quiz' ? 'quiz' : 'flip';
+    if (nextFmt === studyFormat) return;
+    studyFormat = nextFmt;
+    localStorage.setItem(FORMAT_KEY, studyFormat);
+    isFlipped = false;
+    renderModeToggle();
+    if (studyFormat === 'quiz') startQuizRound();
+    renderStudy();
+  });
+});
 
 document.querySelectorAll('.mode-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -706,9 +882,17 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
     localStorage.setItem(MODE_KEY, studyMode);
     isFlipped = false;
     renderModeToggle();
+    if (studyFormat === 'quiz') startQuizRound();
     renderStudy();
   });
 });
+
+el('quiz-next-btn').addEventListener('click', () => {
+  quizIndex += 1;
+  renderQuizQuestion();
+});
+
+el('quiz-restart-btn').addEventListener('click', startQuizRound);
 
 renderModeToggle();
 
@@ -794,6 +978,7 @@ document.querySelectorAll('.nav-btn').forEach((btn) => {
 el('deck-filter').addEventListener('change', () => {
   practiceAllMode = false;
   rebuildStudyQueue();
+  if (studyFormat === 'quiz') startQuizRound();
   renderStudy();
   renderCardsList();
   renderStats();
@@ -892,26 +1077,6 @@ el('theme-toggle-btn').addEventListener('click', () => {
   const next = document.body.classList.contains('light') ? 'dark' : 'light';
   localStorage.setItem(THEME_KEY, next);
   applyTheme();
-
-function renderModeToggle() {
-  document.querySelectorAll('.mode-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.mode === studyMode);
-  });
-}
-
-document.querySelectorAll('.mode-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const nextMode = btn.dataset.mode === 'en-de' ? 'en-de' : 'de-en';
-    if (nextMode === studyMode) return;
-    studyMode = nextMode;
-    localStorage.setItem(MODE_KEY, studyMode);
-    isFlipped = false;
-    renderModeToggle();
-    renderStudy();
-  });
-});
-
-renderModeToggle();
 });
 
 el('signout-btn').addEventListener('click', () => {
