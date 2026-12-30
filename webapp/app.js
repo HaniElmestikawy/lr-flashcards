@@ -525,6 +525,20 @@ function startQuizRound() {
   renderQuizQuestion();
 }
 
+function normalizePos(pos) {
+  const p = (pos || '').trim().toLowerCase().replace(/\./g, '');
+  if (!p) return '';
+  if (p.startsWith('n') && (p === 'n' || p.startsWith('noun') || p.startsWith('nomen') || p.startsWith('subst'))) return 'noun';
+  if (p.startsWith('v') && (p === 'v' || p.startsWith('verb'))) return 'verb';
+  if (p.startsWith('adj')) return 'adj';
+  if (p.startsWith('adv')) return 'adv';
+  if (p.startsWith('prep') || p.startsWith('präp')) return 'prep';
+  if (p.startsWith('conj') || p.startsWith('konj')) return 'conj';
+  if (p.startsWith('pron')) return 'pron';
+  if (p.startsWith('phr') || p.startsWith('expr') || p.startsWith('idiom')) return 'phrase';
+  return p.split(/[,\s/]+/)[0];
+}
+
 function renderQuizQuestion() {
   const pool = getFilteredCards().filter((c) => (c.lemma || c.word) && c.translation);
   if (pool.length < 4) {
@@ -572,12 +586,14 @@ function renderQuizQuestion() {
     el('qz-sub').hidden = false;
   }
 
-  // Pick 3 unique distractors, preferring same part of speech when possible
+  // Pick 3 unique distractors, prioritizing the same normalized POS category (noun, verb, adj, etc.)
   const correctText = getCardAnswerText(card);
-  const samePos = pool.filter(
-    (c) => c.id !== card.id && card.pos && (c.pos || '').toLowerCase() === card.pos.toLowerCase()
-  );
-  const others = pool.filter((c) => c.id !== card.id && !samePos.includes(c));
+  const cardPos = normalizePos(card.pos);
+  const samePos = cardPos
+    ? pool.filter((c) => c.id !== card.id && normalizePos(c.pos) === cardPos)
+    : [];
+  const samePosIds = new Set(samePos.map((c) => c.id));
+  const others = pool.filter((c) => c.id !== card.id && !samePosIds.has(c.id));
   const candidatePool = [...shuffle(samePos), ...shuffle(others)];
 
   const used = new Set([correctText.toLowerCase()]);
