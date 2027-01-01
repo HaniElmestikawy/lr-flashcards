@@ -88,20 +88,31 @@ async function lookupWithGemini(apiKey, word, deSentence) {
   let lastErr = null;
   for (const model of GEMINI_MODELS) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey
-      },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json'
-        }
-      })
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.2,
+            responseMimeType: 'application/json'
+          }
+        })
+      });
+    } catch (fetchErr) {
+      clearTimeout(timeoutId);
+      lastErr = new Error(`${model}: ${fetchErr.name === 'AbortError' ? 'timed out (8s)' : fetchErr.message}`);
+      continue;
+    }
+    clearTimeout(timeoutId);
 
     if (res.ok) {
       const json = await res.json();
@@ -121,8 +132,8 @@ async function lookupWithGemini(apiKey, word, deSentence) {
     const errJson = await res.json().catch(() => null);
     const errMsg = errJson?.error?.message || `HTTP ${res.status}`;
     lastErr = new Error(`${model}: ${errMsg}`);
-    // Only retry another model on 404/model-not-found or 429 quota/rate-limit
-    if (res.status !== 404 && res.status !== 429) {
+    // Retry next model on 404 (retired/missing), 429 (rate limit), or 500/503 (high demand)
+    if (res.status !== 404 && res.status !== 429 && res.status !== 500 && res.status !== 503) {
       throw lastErr;
     }
   }
