@@ -202,11 +202,14 @@
       if (d.en_sentence && !$('f-en').value) $('f-en').value = d.en_sentence;
       if (d.notes && !$('f-notes').value) $('f-notes').value = d.notes;
 
-      status.textContent =
-        resp.provider === 'gemini'
-          ? 'Filled via Gemini AI — review & edit if needed'
-          : `Filled via fallback (${resp.provider || 'dictionary'}) — review & edit if needed`;
-      status.className = resp.provider === 'gemini' ? 'status' : 'status warn';
+      if (resp.provider === 'gemini') {
+        status.textContent = `Filled via Gemini AI (${d.model || 'flash'}) — review & edit if needed`;
+        status.className = 'status';
+      } else {
+        const reason = resp.geminiError ? ` — ${resp.geminiError}` : '';
+        status.textContent = `Fallback (${resp.provider || 'dictionary'})${reason}`;
+        status.className = 'status warn';
+      }
     }
   );
 

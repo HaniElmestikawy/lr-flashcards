@@ -13,7 +13,7 @@ const DEFAULT_SETTINGS = {
 };
 
 const MENU_LOOKUP_ID = 'lrf-lookup-selection';
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 
 function ensureContextMenu() {
   if (!chrome.contextMenus) return;
@@ -85,38 +85,48 @@ async function lookupWithGemini(apiKey, word, deSentence) {
     '{"lemma":"base form with article for nouns (e.g. das Ziel) or sich/zu if relevant","translation":"concise natural English meaning for this context (1-4 words or short comma list)","pos":"noun | verb | adj. | adv. | prep. | phrase | other","en_sentence":"natural English translation of the context sentence (empty if no sentence)","notes":"short German grammar pattern if helpful (e.g. sich als etw. (Nom.) erweisen) or empty string"}'
   ].filter(Boolean).join('\n');
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey
-    },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json'
-      }
-    })
-  });
+  let lastErr = null;
+  for (const model of GEMINI_MODELS) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json'
+        }
+      })
+    });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(errText || `Gemini HTTP ${res.status}`);
+    if (res.ok) {
+      const json = await res.json();
+      const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      const parsed = JSON.parse(cleaned);
+      return {
+        lemma: String(parsed.lemma || '').trim(),
+        translation: String(parsed.translation || '').trim(),
+        pos: String(parsed.pos || '').trim(),
+        en_sentence: String(parsed.en_sentence || '').trim(),
+        notes: String(parsed.notes || '').trim(),
+        model
+      };
+    }
+
+    const errJson = await res.json().catch(() => null);
+    const errMsg = errJson?.error?.message || `HTTP ${res.status}`;
+    lastErr = new Error(`${model}: ${errMsg}`);
+    // Only retry another model on 404/model-not-found or 429 quota/rate-limit
+    if (res.status !== 404 && res.status !== 429) {
+      throw lastErr;
+    }
   }
-
-  const json = await res.json();
-  const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-  const parsed = JSON.parse(cleaned);
-  return {
-    lemma: String(parsed.lemma || '').trim(),
-    translation: String(parsed.translation || '').trim(),
-    pos: String(parsed.pos || '').trim(),
-    en_sentence: String(parsed.en_sentence || '').trim(),
-    notes: String(parsed.notes || '').trim()
-  };
+  throw lastErr || new Error('Gemini request failed');
 }
 
 async function lookupFallbackMyMemoryAndWiktionary(word, deSentence) {
@@ -187,7 +197,12 @@ async function handleLookupWord(word, deSentence) {
     } catch (err) {
       // Automatically fall back to MyMemory + Wiktionary if Gemini fails or rate-limits
       const fb = await lookupFallbackMyMemoryAndWiktionary(word, deSentence);
-      return { ok: true, provider: `${fb.provider} (Gemini fallback)`, data: fb.data };
+      return {
+        ok: true,
+        provider: `${fb.provider} (Gemini fallback)`,
+        geminiError: String(err?.message || err),
+        data: fb.data
+      };
     }
   }
 
