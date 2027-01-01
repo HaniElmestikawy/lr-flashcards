@@ -13,7 +13,7 @@ const DEFAULT_SETTINGS = {
 };
 
 const MENU_LOOKUP_ID = 'lrf-lookup-selection';
-const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 
 function ensureContextMenu() {
   if (!chrome.contextMenus) return;
