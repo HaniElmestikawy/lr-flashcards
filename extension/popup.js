@@ -17,6 +17,7 @@ const supabaseUrlInput = document.getElementById('supabase-url');
 const supabaseKeyInput = document.getElementById('supabase-key');
 const defaultDeckInput = document.getElementById('default-deck');
 const webAppUrlInput = document.getElementById('webapp-url');
+const geminiKeyInput = document.getElementById('gemini-key');
 const authEmailInput = document.getElementById('auth-email');
 const authPasswordInput = document.getElementById('auth-password');
 const authSignedOut = document.getElementById('auth-signed-out');
@@ -58,6 +59,7 @@ function render() {
   supabaseKeyInput.value = settings.supabaseAnonKey || '';
   defaultDeckInput.value = settings.defaultDeck || 'German';
   webAppUrlInput.value = settings.webAppUrl || '';
+  geminiKeyInput.value = settings.geminiApiKey || '';
 
   authSignedIn.hidden = !settings.isSignedIn;
   authSignedOut.hidden = settings.isSignedIn;
@@ -162,7 +164,8 @@ document.getElementById('settings-form').addEventListener('submit', (e) => {
       supabaseUrl: supabaseUrlInput.value,
       supabaseAnonKey: supabaseKeyInput.value,
       defaultDeck: defaultDeckInput.value,
-      webAppUrl: webAppUrlInput.value
+      webAppUrl: webAppUrlInput.value,
+      geminiApiKey: geminiKeyInput.value
     },
     (resp) => {
       if (resp?.ok) {

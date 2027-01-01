@@ -8,8 +8,192 @@ const DEFAULT_SETTINGS = {
   refreshToken: '',
   userEmail: '',
   defaultDeck: 'German',
-  webAppUrl: ''
+  webAppUrl: '',
+  geminiApiKey: ''
 };
+
+const MENU_LOOKUP_ID = 'lrf-lookup-selection';
+const GEMINI_MODEL = 'gemini-2.5-flash';
+
+function ensureContextMenu() {
+  if (!chrome.contextMenus) return;
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: MENU_LOOKUP_ID,
+      title: 'Look up & save "%s" to LR Flashcards',
+      contexts: ['selection']
+    });
+  });
+}
+
+chrome.runtime.onInstalled.addListener(ensureContextMenu);
+chrome.runtime.onStartup.addListener(ensureContextMenu);
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId !== MENU_LOOKUP_ID || !tab?.id) return;
+  const word = (info.selectionText || '').trim();
+  if (!word) return;
+
+  try {
+    // Grab surrounding sentence from the page selection (runs only on user click via activeTab)
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (selected) => {
+        const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
+        const sel = window.getSelection();
+        let sentence = '';
+        if (sel && sel.rangeCount > 0) {
+          let node = sel.anchorNode;
+          if (node && node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+          while (node && node !== document.body && ['SPAN', 'A', 'EM', 'STRONG', 'B', 'I', 'MARK'].includes(node.tagName)) {
+            node = node.parentElement;
+          }
+          const blockText = clean(node?.innerText || node?.textContent || '');
+          if (blockText) {
+            const parts = blockText.split(/(?<=[.!?])\s+/);
+            const needle = clean(selected).toLowerCase();
+            sentence = parts.find((p) => p.toLowerCase().includes(needle)) || blockText;
+            if (sentence.length > 260) {
+              const idx = sentence.toLowerCase().indexOf(needle);
+              const start = Math.max(0, idx - 80);
+              const end = Math.min(sentence.length, idx + needle.length + 120);
+              sentence = sentence.slice(start, end).trim();
+            }
+          }
+        }
+        window.__LRF_LOOKUP_PAYLOAD__ = { word: clean(selected), de_sentence: sentence };
+      },
+      args: [word]
+    });
+
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['lookup_modal.js']
+    });
+    void res;
+  } catch (err) {
+    console.warn('LR Flashcards lookup inject failed:', err);
+  }
+});
+
+async function lookupWithGemini(apiKey, word, deSentence) {
+  const prompt = [
+    'You are a German-to-English dictionary assistant for flashcards.',
+    `Target German word/phrase: "${word}"`,
+    deSentence ? `Context sentence: "${deSentence}"` : '',
+    'Return ONLY valid JSON with these exact string keys:',
+    '{"lemma":"base form with article for nouns (e.g. das Ziel) or sich/zu if relevant","translation":"concise natural English meaning for this context (1-4 words or short comma list)","pos":"noun | verb | adj. | adv. | prep. | phrase | other","en_sentence":"natural English translation of the context sentence (empty if no sentence)","notes":"short German grammar pattern if helpful (e.g. sich als etw. (Nom.) erweisen) or empty string"}'
+  ].filter(Boolean).join('\n');
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey
+    },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json'
+      }
+    })
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(errText || `Gemini HTTP ${res.status}`);
+  }
+
+  const json = await res.json();
+  const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+  const parsed = JSON.parse(cleaned);
+  return {
+    lemma: String(parsed.lemma || '').trim(),
+    translation: String(parsed.translation || '').trim(),
+    pos: String(parsed.pos || '').trim(),
+    en_sentence: String(parsed.en_sentence || '').trim(),
+    notes: String(parsed.notes || '').trim()
+  };
+}
+
+async function lookupFallbackMyMemoryAndWiktionary(word, deSentence) {
+  const result = { lemma: '', translation: '', pos: '', en_sentence: '', notes: '' };
+  const sources = [];
+
+  // 1. MyMemory (official free API, no key) for word + optional sentence
+  try {
+    const wRes = await fetch(
+      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(word)}&langpair=de|en`
+    );
+    if (wRes.ok) {
+      const wJson = await wRes.json();
+      const t = wJson?.responseData?.translatedText;
+      if (t && t.toLowerCase() !== word.toLowerCase()) {
+        result.translation = String(t).trim();
+        sources.push('MyMemory');
+      }
+    }
+  } catch { /* ignore */ }
+
+  if (deSentence) {
+    try {
+      const sRes = await fetch(
+        `https://api.mymemory.translated.net/get?q=${encodeURIComponent(deSentence.slice(0, 450))}&langpair=de|en`
+      );
+      if (sRes.ok) {
+        const sJson = await sRes.json();
+        const st = sJson?.responseData?.translatedText;
+        if (st) result.en_sentence = String(st).trim();
+      }
+    } catch { /* ignore */ }
+  }
+
+  // 2. Wiktionary REST API (free, no key) for German part of speech / definition snippet
+  try {
+    const wikiRes = await fetch(
+      `https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(word)}`
+    );
+    if (wikiRes.ok) {
+      const wikiJson = await wikiRes.json();
+      const deEntries = wikiJson?.de;
+      if (Array.isArray(deEntries) && deEntries.length > 0) {
+        const first = deEntries[0];
+        if (first.partOfSpeech && !result.pos) {
+          result.pos = String(first.partOfSpeech).toLowerCase().trim();
+        }
+        const defHtml = first.definitions?.[0]?.definition || '';
+        const defText = defHtml.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+        if (defText) {
+          if (!result.translation) result.translation = defText.slice(0, 120);
+          else result.notes = defText.slice(0, 160);
+          sources.push('Wiktionary');
+        }
+      }
+    }
+  } catch { /* ignore */ }
+
+  return { data: result, provider: sources.length ? sources.join(' + ') : 'manual' };
+}
+
+async function handleLookupWord(word, deSentence) {
+  const settings = await getSettings();
+  if (settings.geminiApiKey) {
+    try {
+      const data = await lookupWithGemini(settings.geminiApiKey, word, deSentence);
+      return { ok: true, provider: 'gemini', data };
+    } catch (err) {
+      // Automatically fall back to MyMemory + Wiktionary if Gemini fails or rate-limits
+      const fb = await lookupFallbackMyMemoryAndWiktionary(word, deSentence);
+      return { ok: true, provider: `${fb.provider} (Gemini fallback)`, data: fb.data };
+    }
+  }
+
+  const fb = await lookupFallbackMyMemoryAndWiktionary(word, deSentence);
+  return { ok: true, provider: fb.provider, data: fb.data };
+}
 
 async function getStorage(keys) {
   return chrome.storage.local.get(keys);
@@ -203,6 +387,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           sendResponse(await handleSyncQueue());
           break;
         }
+        case 'LOOKUP_WORD': {
+          sendResponse(await handleLookupWord(message.word || '', message.de_sentence || ''));
+          break;
+        }
         case 'GET_STATE': {
           const settings = await getSettings();
           const { pendingQueue = [], recentCards = [] } = await getStorage(['pendingQueue', 'recentCards']);
@@ -214,6 +402,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
               userEmail: settings.userEmail,
               defaultDeck: settings.defaultDeck,
               webAppUrl: settings.webAppUrl,
+              geminiApiKey: settings.geminiApiKey,
               isSignedIn: Boolean(settings.accessToken || settings.refreshToken)
             },
             pendingCount: pendingQueue.length,
@@ -227,7 +416,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             supabaseUrl: normalizeUrl(message.supabaseUrl ?? current.supabaseUrl),
             supabaseAnonKey: (message.supabaseAnonKey ?? current.supabaseAnonKey).trim(),
             defaultDeck: (message.defaultDeck ?? current.defaultDeck).trim() || 'German',
-            webAppUrl: (message.webAppUrl ?? current.webAppUrl).trim()
+            webAppUrl: (message.webAppUrl ?? current.webAppUrl).trim(),
+            geminiApiKey: (message.geminiApiKey ?? current.geminiApiKey).trim()
           });
           sendResponse({ ok: true });
           break;
