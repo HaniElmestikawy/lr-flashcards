@@ -433,7 +433,6 @@
     const geminiStatus = modal.querySelector('#lrf-gemini-status');
     geminiBtn.addEventListener('click', () => {
       const wordVal = cleanText(modal.querySelector('#lrf-word').value);
-      const deVal = cleanText(modal.querySelector('#lrf-de').value);
       if (!wordVal) return;
 
       geminiBtn.disabled = true;
@@ -442,7 +441,8 @@
       geminiStatus.className = 'lrf-gemini-status';
       geminiStatus.textContent = `Asking Gemini about "${wordVal}"...`;
 
-      chrome.runtime.sendMessage({ type: 'LOOKUP_WORD', word: wordVal, de_sentence: deVal }, (resp) => {
+      // Pass empty de_sentence so Gemini also generates a clean German example + English translation
+      chrome.runtime.sendMessage({ type: 'LOOKUP_WORD', word: wordVal, de_sentence: '' }, (resp) => {
         geminiBtn.disabled = false;
         geminiBtn.textContent = '✨ Gemini';
 
@@ -456,7 +456,7 @@
         if (d.lemma) modal.querySelector('#lrf-lemma').value = d.lemma;
         if (d.translation) modal.querySelector('#lrf-translation').value = d.translation;
         if (d.pos) modal.querySelector('#lrf-pos').value = d.pos;
-        if (d.de_sentence && !deVal) modal.querySelector('#lrf-de').value = d.de_sentence;
+        if (d.de_sentence) modal.querySelector('#lrf-de').value = d.de_sentence;
         if (d.en_sentence) modal.querySelector('#lrf-en').value = d.en_sentence;
         if (d.notes) modal.querySelector('#lrf-notes').value = d.notes;
 
