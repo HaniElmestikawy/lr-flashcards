@@ -162,6 +162,34 @@
   margin-top: 6px;
 }
 
+.lrf-actions-spacer {
+  flex: 1;
+}
+
+.lrf-btn-gemini {
+  background: rgba(99, 102, 241, 0.16);
+  color: #a5b4fc;
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  padding: 7px 11px;
+  font-size: 12px;
+}
+
+.lrf-btn-gemini:hover:not(:disabled) {
+  background: rgba(99, 102, 241, 0.28);
+  color: #fff;
+}
+
+.lrf-gemini-status {
+  font-size: 11px;
+  color: #a5b4fc;
+  margin: 2px 0 6px;
+  min-height: 14px;
+}
+
+.lrf-gemini-status.warn {
+  color: #fbbf24;
+}
+
 .lrf-btn {
   border: none;
   border-radius: 8px;

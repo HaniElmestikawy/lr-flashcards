@@ -393,7 +393,10 @@
             <input id="lrf-notes" name="notes" type="text" value="${escapeHtml(initialCard.notes)}" />
           </div>
         </div>
+        <div id="lrf-gemini-status" class="lrf-gemini-status" hidden></div>
         <div class="lrf-actions">
+          <button type="button" class="lrf-btn lrf-btn-gemini lrf-gemini-btn" title="Optionally look up / enrich this word with Gemini AI">✨ Gemini</button>
+          <span class="lrf-actions-spacer"></span>
           <button type="button" class="lrf-btn lrf-btn-ghost lrf-cancel">Cancel</button>
           <button type="submit" class="lrf-btn lrf-btn-primary lrf-submit">Save card</button>
         </div>
@@ -424,6 +427,49 @@
 
     modal.querySelector('.lrf-close-btn').addEventListener('click', closeModal);
     modal.querySelector('.lrf-cancel').addEventListener('click', closeModal);
+
+    // Optional on-demand Gemini lookup (never runs automatically on Language Reactor)
+    const geminiBtn = modal.querySelector('.lrf-gemini-btn');
+    const geminiStatus = modal.querySelector('#lrf-gemini-status');
+    geminiBtn.addEventListener('click', () => {
+      const wordVal = cleanText(modal.querySelector('#lrf-word').value);
+      const deVal = cleanText(modal.querySelector('#lrf-de').value);
+      if (!wordVal) return;
+
+      geminiBtn.disabled = true;
+      geminiBtn.textContent = '✨ Looking up...';
+      geminiStatus.hidden = false;
+      geminiStatus.className = 'lrf-gemini-status';
+      geminiStatus.textContent = `Asking Gemini about "${wordVal}"...`;
+
+      chrome.runtime.sendMessage({ type: 'LOOKUP_WORD', word: wordVal, de_sentence: deVal }, (resp) => {
+        geminiBtn.disabled = false;
+        geminiBtn.textContent = '✨ Gemini';
+
+        if (chrome.runtime.lastError || !resp?.ok) {
+          geminiStatus.className = 'lrf-gemini-status warn';
+          geminiStatus.textContent = `Lookup failed: ${resp?.error || chrome.runtime.lastError?.message || 'offline'}`;
+          return;
+        }
+
+        const d = resp.data || {};
+        if (d.lemma) modal.querySelector('#lrf-lemma').value = d.lemma;
+        if (d.translation) modal.querySelector('#lrf-translation').value = d.translation;
+        if (d.pos) modal.querySelector('#lrf-pos').value = d.pos;
+        if (d.de_sentence && !deVal) modal.querySelector('#lrf-de').value = d.de_sentence;
+        if (d.en_sentence) modal.querySelector('#lrf-en').value = d.en_sentence;
+        if (d.notes) modal.querySelector('#lrf-notes').value = d.notes;
+
+        if (resp.provider === 'gemini') {
+          geminiStatus.className = 'lrf-gemini-status';
+          geminiStatus.textContent = `Enhanced via ${d.model || 'Gemini'} — review & edit if needed`;
+        } else {
+          const reason = resp.geminiError ? ` — ${resp.geminiError}` : '';
+          geminiStatus.className = 'lrf-gemini-status warn';
+          geminiStatus.textContent = `Fallback (${resp.provider || 'dictionary'})${reason}`;
+        }
+      });
+    });
 
     // Focus translation if missing, else word
     const focusTarget = initialCard.translation
