@@ -39,26 +39,42 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     const [res] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: (selected) => {
-        const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
+        const clean = (s) => (s || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+        const needle = clean(selected).toLowerCase();
         const sel = window.getSelection();
         let sentence = '';
-        if (sel && sel.rangeCount > 0) {
+        if (sel && sel.rangeCount > 0 && needle) {
           let node = sel.anchorNode;
           if (node && node.nodeType === Node.TEXT_NODE) node = node.parentElement;
-          while (node && node !== document.body && ['SPAN', 'A', 'EM', 'STRONG', 'B', 'I', 'MARK'].includes(node.tagName)) {
-            node = node.parentElement;
-          }
-          const blockText = clean(node?.innerText || node?.textContent || '');
-          if (blockText) {
-            const parts = blockText.split(/(?<=[.!?])\s+/);
-            const needle = clean(selected).toLowerCase();
-            sentence = parts.find((p) => p.toLowerCase().includes(needle)) || blockText;
-            if (sentence.length > 260) {
-              const idx = sentence.toLowerCase().indexOf(needle);
-              const start = Math.max(0, idx - 80);
-              const end = Math.min(sentence.length, idx + needle.length + 120);
-              sentence = sentence.slice(start, end).trim();
+
+          // Walk up until we find a block container that actually includes the selected word
+          let block = node;
+          for (let depth = 0; depth < 6 && block && block !== document.body; depth += 1) {
+            const isInline = ['SPAN', 'A', 'EM', 'STRONG', 'B', 'I', 'MARK', 'SMALL'].includes(block.tagName);
+            const text = clean(block.innerText || block.textContent || '');
+            if (!isInline && text.length >= needle.length + 8 && text.toLowerCase().includes(needle)) {
+              break;
             }
+            block = block.parentElement;
+          }
+
+          const blockText = clean(block?.innerText || block?.textContent || '');
+          if (blockText && blockText.toLowerCase().includes(needle)) {
+            const parts = blockText.split(/(?<=[.!?])\s+/);
+            const match = parts.find((p) => p.toLowerCase().includes(needle));
+            if (match) {
+              sentence = match;
+            } else if (blockText.length <= 260) {
+              sentence = blockText;
+            } else {
+              const idx = blockText.toLowerCase().indexOf(needle);
+              const start = Math.max(0, idx - 80);
+              const end = Math.min(blockText.length, idx + needle.length + 120);
+              sentence = blockText.slice(start, end).trim();
+            }
+            // Strip obvious trailing UI button text if it got glued on
+            sentence = sentence.replace(/\s*(Weiterlesen|Mehr anzeigen|Read more)\.?$/i, '').trim();
+            if (sentence.toLowerCase() === needle) sentence = '';
           }
         }
         window.__LRF_LOOKUP_PAYLOAD__ = { word: clean(selected), de_sentence: sentence };
