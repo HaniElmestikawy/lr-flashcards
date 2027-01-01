@@ -96,9 +96,11 @@ async function lookupWithGemini(apiKey, word, deSentence) {
   const prompt = [
     'You are a German-to-English dictionary assistant for flashcards.',
     `Target German word/phrase: "${word}"`,
-    deSentence ? `Context sentence: "${deSentence}"` : '',
+    deSentence
+      ? `Context sentence: "${deSentence}"`
+      : 'No context sentence was provided — create one short, natural German example sentence using the target word and translate it.',
     'Return ONLY valid JSON with these exact string keys:',
-    '{"lemma":"base form with article for nouns (e.g. das Ziel) or sich/zu if relevant","translation":"concise natural English meaning for this context (1-4 words or short comma list)","pos":"noun | verb | adj. | adv. | prep. | phrase | other","en_sentence":"natural English translation of the context sentence (empty if no sentence)","notes":"short German grammar pattern if helpful (e.g. sich als etw. (Nom.) erweisen) or empty string"}'
+    '{"lemma":"base form with article for nouns (e.g. das Ziel) or sich/zu if relevant","translation":"concise natural English meaning for this context (1-4 words or short comma list)","pos":"noun | verb | adj. | adv. | prep. | phrase | other","de_sentence":"the provided context sentence verbatim, or your short natural German example sentence if none was provided","en_sentence":"natural English translation of de_sentence","notes":"short German grammar pattern if helpful (e.g. sich als etw. (Nom.) erweisen) or empty string"}'
   ].filter(Boolean).join('\n');
 
   let lastErr = null;
@@ -139,6 +141,7 @@ async function lookupWithGemini(apiKey, word, deSentence) {
         lemma: String(parsed.lemma || '').trim(),
         translation: String(parsed.translation || '').trim(),
         pos: String(parsed.pos || '').trim(),
+        de_sentence: String(parsed.de_sentence || '').trim(),
         en_sentence: String(parsed.en_sentence || '').trim(),
         notes: String(parsed.notes || '').trim(),
         model

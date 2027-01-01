@@ -199,6 +199,7 @@
       if (d.lemma && !$('f-lemma').value) $('f-lemma').value = d.lemma;
       if (d.translation && !$('f-trans').value) $('f-trans').value = d.translation;
       if (d.pos && !$('f-pos').value) $('f-pos').value = d.pos;
+      if (d.de_sentence && !$('f-de').value) $('f-de').value = d.de_sentence;
       if (d.en_sentence && !$('f-en').value) $('f-en').value = d.en_sentence;
       if (d.notes && !$('f-notes').value) $('f-notes').value = d.notes;
 
